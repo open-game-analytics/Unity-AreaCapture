@@ -123,6 +123,157 @@ namespace AreaCapture
             return sb.ToString();
         }
 
+        /// <summary>
+        /// Merges an export of only some zones into an existing metadata file: a box replaces the one with the same
+        /// id, new boxes are appended, the ids in <paramref name="removedIds"/> (boxes that came out completely empty)
+        /// are dropped, and everything else is kept as written. False, leaving nothing to write, when
+        /// <paramref name="existing"/> is not schema v2 metadata.
+        /// </summary>
+        public static bool TryMerge(string existing, CaptureMetadata exported, ICollection<string> removedIds, out string merged)
+        {
+            merged = null;
+            List<KeyValuePair<string, string>> document, oldBoxes;
+            var boxIds = new List<string>(); // the quoted id of each old box
+            try
+            {
+                int start = SkipSpace(existing, 0);
+                if (At(existing, start) != '{') return false;
+                document = Entries(existing, start, out int end);
+                if (SkipSpace(existing, end) != existing.Length) return false;
+
+                string version = ValueOf(document, "schema_version");
+                string boxes = ValueOf(document, "boxes");
+                if (version != SchemaVersion() || boxes == null || boxes[0] != '[') return false;
+
+                oldBoxes = Entries(boxes, 0, out _);
+                foreach (var box in oldBoxes)
+                {
+                    if (box.Value[0] != '{') return false;
+                    boxIds.Add(ValueOf(Entries(box.Value, 0, out _), "id"));
+                }
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+
+            var removed = new HashSet<string>();
+            foreach (string id in removedIds) removed.Add(Quote(id));
+            var fresh = new Dictionary<string, BoxMetadata>();
+            foreach (BoxMetadata box in exported.Boxes) fresh[Quote(box.Id)] = box;
+
+            var result = new List<string>();
+            var placed = new HashSet<string>();
+            for (int i = 0; i < oldBoxes.Count; i++)
+            {
+                string id = boxIds[i];
+                if (id == null) result.Add(oldBoxes[i].Value);
+                else if (fresh.TryGetValue(id, out BoxMetadata box)) { if (placed.Add(id)) result.Add(BoxJson(box)); }
+                else if (!removed.Contains(id)) result.Add(oldBoxes[i].Value);
+            }
+            foreach (BoxMetadata box in exported.Boxes)
+                if (!placed.Contains(Quote(box.Id))) result.Add(BoxJson(box));
+
+            var sb = new StringBuilder("{\n\t\"schema_version\": ").Append(SchemaVersion());
+            string scenario = string.IsNullOrEmpty(exported.Scenario) ? null : Quote(exported.Scenario);
+            if (scenario != null) sb.Append(",\n\t\"scenario\": ").Append(scenario);
+            foreach (var entry in document)
+            {
+                if (entry.Key == "schema_version" || entry.Key == "boxes" || (entry.Key == "scenario" && scenario != null)) continue;
+                sb.Append(",\n\t\"").Append(entry.Key).Append("\": ").Append(entry.Value);
+            }
+            sb.Append(",\n\t\"boxes\": [");
+            for (int i = 0; i < result.Count; i++)
+                sb.Append(i > 0 ? ",\n\t\t" : "\n\t\t").Append(result[i]);
+            sb.Append(result.Count > 0 ? "\n\t]\n}\n" : "]\n}\n");
+            merged = sb.ToString();
+            return true;
+        }
+
+        private static string SchemaVersion() => CaptureMetadata.SchemaVersion.ToString(CultureInfo.InvariantCulture);
+
+        private static string BoxJson(BoxMetadata box)
+        {
+            var sb = new StringBuilder();
+            WriteBox(sb, box);
+            return sb.ToString().TrimStart();
+        }
+
+        // A reader only as deep as merging needs: it splits an object or array into the raw text of its entries,
+        // so what is kept is copied unchanged. Throws FormatException on anything that is not JSON.
+        private static List<KeyValuePair<string, string>> Entries(string s, int i, out int end)
+        {
+            bool isObject = At(s, i) == '{';
+            char close = isObject ? '}' : ']';
+            var entries = new List<KeyValuePair<string, string>>();
+            i = SkipSpace(s, i + 1);
+            if (At(s, i) == close) { end = i + 1; return entries; }
+
+            while (true)
+            {
+                string key = null;
+                if (isObject)
+                {
+                    if (At(s, i) != '"') throw new FormatException("expected a key");
+                    int keyEnd = SkipString(s, i);
+                    key = s.Substring(i + 1, keyEnd - i - 2);
+                    i = SkipSpace(s, keyEnd);
+                    if (At(s, i) != ':') throw new FormatException("expected ':'");
+                    i = SkipSpace(s, i + 1);
+                }
+                int valueEnd = SkipValue(s, i);
+                entries.Add(new KeyValuePair<string, string>(key, s.Substring(i, valueEnd - i)));
+                i = SkipSpace(s, valueEnd);
+                if (At(s, i) == close) { end = i + 1; return entries; }
+                if (At(s, i) != ',') throw new FormatException("expected ','");
+                i = SkipSpace(s, i + 1);
+            }
+        }
+
+        private static string ValueOf(List<KeyValuePair<string, string>> entries, string key)
+        {
+            foreach (var entry in entries)
+                if (entry.Key == key) return entry.Value;
+            return null;
+        }
+
+        private static char At(string s, int i) => i < s.Length ? s[i] : throw new FormatException("unexpected end");
+
+        private static int SkipSpace(string s, int i)
+        {
+            while (i < s.Length && (char.IsWhiteSpace(s[i]) || s[i] == '\uFEFF')) i++;
+            return i;
+        }
+
+        private static int SkipString(string s, int i)
+        {
+            for (i++; ; i++)
+            {
+                char c = At(s, i);
+                if (c == '\\') i++;
+                else if (c == '"') return i + 1;
+            }
+        }
+
+        private static int SkipValue(string s, int i)
+        {
+            char first = At(s, i);
+            if (first == '"') return SkipString(s, i);
+            if (first == '{' || first == '[')
+            {
+                Entries(s, i, out int end);
+                return end;
+            }
+
+            int start = i;
+            while (i < s.Length && s[i] != ',' && s[i] != ']' && s[i] != '}' && !char.IsWhiteSpace(s[i])) i++;
+            string token = s.Substring(start, i - start);
+            if (token != "true" && token != "false" && token != "null" &&
+                !double.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                throw new FormatException("unexpected '" + token + "'");
+            return i;
+        }
+
         private static void WriteBox(StringBuilder sb, BoxMetadata box)
         {
             sb.Append("\n\t\t{\n");

@@ -127,4 +127,4 @@ Marks a volume for capture.
 - **Better Quality**: Increase "Max Pixel Per Unit". The levels below it are derived and only add smaller versions.
 - **Large Areas**: No need to lower the resolution — areas larger than one tile are tiled automatically; "Tile Pixels" (default 1024) sets the size of every tile, smaller tiles stream in finer steps but mean more files.
 - **Filenames**: Use the "Filename Override" in the CaptureZone inspector for specific naming requirements.
-- **Selective Export**: Use the checkboxes in the Area Capture window to only re-export changed areas.
+- **Selective Export**: Use the checkboxes in the Area Capture window (or a zone's Quick Export) to only re-export changed areas. The boxes of the other zones stay in the metadata file. Exporting every zone of the scene rewrites the file, which also drops deleted or renamed zones.

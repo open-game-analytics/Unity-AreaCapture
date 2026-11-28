@@ -223,14 +223,14 @@ namespace AreaCapture.Editor
         {
             var plan = new ExportPlan();
             int tilePixels = EffectiveTilePixels(settings);
-            var usedIds = new HashSet<string>();
+            Dictionary<CaptureZone, string> ids = ZoneIds(zones);
 
             for (int z = 0; z < zones.Length; z++)
             {
                 CaptureZone zone = zones[z];
                 if (zone == null) continue;
 
-                string id = UniqueId(GetZoneName(zone, z), usedIds);
+                string id = ids[zone];
                 Vector3 size = zone.OrientedSize;
 
                 if (size.x <= 0f || size.y <= 0f || size.z <= 0f)
@@ -295,7 +295,9 @@ namespace AreaCapture.Editor
         }
 
         /// <summary>
-        /// Exports specific CaptureZone components asynchronously to prevent Editor freezing
+        /// Exports specific CaptureZone components asynchronously to prevent Editor freezing. When the open scenes
+        /// hold further active zones, their boxes in an existing metadata file are kept; an export of all of them
+        /// replaces the file.
         /// </summary>
         public static void ExportZones(CaptureZone[] zones, ExportSettings settings = null, System.Action<bool> onComplete = null)
         {
@@ -316,6 +318,10 @@ namespace AreaCapture.Editor
             }
 
             ExportPlan plan = BuildPlan(zones, settings);
+            var chosen = new HashSet<CaptureZone>(zones);
+            bool partial = System.Array.Exists(
+                Object.FindObjectsByType<CaptureZone>(FindObjectsInactive.Exclude, FindObjectsSortMode.None),
+                zone => !chosen.Contains(zone));
             foreach (string warning in plan.Warnings) Debug.LogWarning(warning);
 
             if (plan.Jobs.Count == 0)
@@ -392,9 +398,8 @@ namespace AreaCapture.Editor
                         }
 
                         // Save metadata JSON (without the tiles that were skipped as empty)
-                        plan.Metadata.RemoveImages(skippedEmpty);
                         string jsonPath = Path.Combine(settings.OutputDirectory, settings.MetadataFilename);
-                        File.WriteAllText(jsonPath, CaptureMetadataJson.Serialize(plan.Metadata));
+                        File.WriteAllText(jsonPath, MetadataText(plan.Metadata, skippedEmpty, partial, jsonPath));
 
                         // Only now that the new metadata no longer lists them: delete what an earlier export left under the
                         // names of tiles that are empty this time (with their .meta inside Assets/). Deleting them any earlier
@@ -542,6 +547,51 @@ namespace AreaCapture.Editor
                     string faces = rotation == RotationAxis.X ? "Left / Right" : rotation == RotationAxis.Y ? "Top / Bottom" : "Front / Back";
                     return $"Rotated about {rotation}. The rotation is exported; only the faces looking along that axis ({faces}) are captured.";
             }
+        }
+
+        /// <summary>
+        /// The metadata file to write. A partial export is merged into the file at <paramref name="path"/>, which
+        /// keeps the boxes of the zones left out; a box that came out completely empty is removed from it.
+        /// </summary>
+        private static string MetadataText(CaptureMetadata metadata, ICollection<string> skippedEmpty, bool partial, string path)
+        {
+            var emptyIds = new List<string>();
+            foreach (BoxMetadata box in metadata.Boxes) emptyIds.Add(box.Id);
+            metadata.RemoveImages(skippedEmpty);
+            foreach (BoxMetadata box in metadata.Boxes) emptyIds.Remove(box.Id);
+
+            if (partial && File.Exists(path))
+            {
+                if (CaptureMetadataJson.TryMerge(File.ReadAllText(path), metadata, emptyIds, out string merged))
+                    return merged;
+                Debug.LogWarning($"'{path}' is not schema v2 metadata, so it is replaced and lists only the zones exported now.");
+            }
+            return CaptureMetadataJson.Serialize(metadata);
+        }
+
+        /// <summary>
+        /// Box ids are given out over every zone of the open scenes, in hierarchy order, not only over the exported
+        /// ones, so a zone keeps its id (and "_2" suffix) whichever subset is exported.
+        /// </summary>
+        private static Dictionary<CaptureZone, string> ZoneIds(CaptureZone[] exported)
+        {
+            var all = new List<CaptureZone>(Object.FindObjectsByType<CaptureZone>(FindObjectsInactive.Include, FindObjectsSortMode.None));
+            foreach (CaptureZone zone in exported)
+                if (zone != null && !all.Contains(zone)) all.Add(zone);
+            all.Sort((a, b) => string.CompareOrdinal(HierarchyKey(a), HierarchyKey(b)));
+
+            var used = new HashSet<string>();
+            var ids = new Dictionary<CaptureZone, string>();
+            for (int i = 0; i < all.Count; i++) ids[all[i]] = UniqueId(GetZoneName(all[i], i), used);
+            return ids;
+        }
+
+        /// <summary>Sorts zones as the Hierarchy window lists them, scene by scene.</summary>
+        private static string HierarchyKey(CaptureZone zone)
+        {
+            string key = "";
+            for (Transform t = zone.transform; t != null; t = t.parent) key = $"{t.GetSiblingIndex():D6}/{key}";
+            return $"{zone.gameObject.scene.path}:{key}";
         }
 
         /// <summary>The GameObject name (or the filename override) made safe for file names and unique via <paramref name="used"/>.</summary>
