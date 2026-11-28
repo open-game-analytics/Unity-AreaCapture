@@ -8,7 +8,7 @@ namespace AreaCapture.Editor
     {
         public override void OnInspectorGUI()
         {
-            DrawDefaultInspector();
+            DrawZoneFields();
 
             var zone = (CaptureZone)target;
 
@@ -46,6 +46,25 @@ namespace AreaCapture.Editor
             EditorGUILayout.LabelField(
                 "Uses settings from the last Area Capture window session.",
                 EditorStyles.centeredGreyMiniLabel);
+        }
+
+        /// <summary>The default inspector, minus Capture Axis while Export Cubemap makes it meaningless.</summary>
+        private void DrawZoneFields()
+        {
+            serializedObject.Update();
+            bool cubemap = serializedObject.FindProperty("exportCubemap").boolValue;
+
+            SerializedProperty property = serializedObject.GetIterator();
+            for (bool enter = true; property.NextVisible(enter); enter = false)
+            {
+                if (cubemap && property.name == "captureAxis") continue;
+                using (new EditorGUI.DisabledScope(property.name == "m_Script"))
+                    EditorGUILayout.PropertyField(property, true);
+                if (cubemap && property.name == "exportCubemap")
+                    EditorGUILayout.HelpBox("All 6 faces are captured, so there is no Capture Axis to pick.", MessageType.Info);
+            }
+
+            serializedObject.ApplyModifiedProperties();
         }
     }
 }
