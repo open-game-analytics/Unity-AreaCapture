@@ -1,7 +1,7 @@
 {
     "name": "Com.Komatrich.AreaCapture",
     "rootNamespace": "AreaCapture",
-    "references": ["NaughtyAttributes.Core"],
+    "references": [],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,
@@ -9,12 +9,6 @@
     "precompiledReferences": [],
     "autoReferenced": true,
     "defineConstraints": [],
-    "versionDefines": [
-        {
-            "name": "com.dbrizov.naughtyattributes",
-            "expression": "",
-            "define": "NAUGHTY_ATTRIBUTES"
-        }
-    ],
+    "versionDefines": [],
     "noEngineReferences": false
 }

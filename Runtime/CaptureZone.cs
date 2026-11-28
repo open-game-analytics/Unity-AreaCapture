@@ -1,7 +1,4 @@
 using UnityEngine;
-#if NAUGHTY_ATTRIBUTES
-using NaughtyAttributes;
-#endif
 
 namespace AreaCapture
 {
@@ -55,20 +52,14 @@ namespace AreaCapture
         [SerializeField]
         private bool showGizmo = true;
 
-        [Tooltip("Capture all 6 faces (±X, ±Y, ±Z). When enabled, Capture Axis and Filename Override are ignored.")]
+        [Tooltip("Capture all 6 faces (±X, ±Y, ±Z). When enabled, Capture Axis is ignored and hidden.")]
         [SerializeField]
         private bool exportCubemap = false;
 
-#if NAUGHTY_ATTRIBUTES
-        [HideIf(nameof(exportCubemap))]
-#endif
         [Tooltip("The face of the bounding box the orthographic camera looks inward from to produce the captured image.")]
         [SerializeField]
         private CaptureAxis captureAxis = CaptureAxis.NegativeZ;
 
-#if NAUGHTY_ATTRIBUTES
-        [InfoBox("Enable 'Export Cubemap' to capture all 6 faces. In cubemap mode, Capture Axis and Filename Override are ignored.", EInfoBoxType.Normal)]
-#endif
         [Tooltip("Clamp camera near/far planes to the exact depth of the zone, so nothing outside its bounds renders. Disable for a looser clip range (0.3–1000 units).")]
         [SerializeField]
         private bool useStrictClipping = true;
@@ -78,9 +69,6 @@ namespace AreaCapture
         [SerializeField]
         private float depthTrim = 0f;
 
-#if NAUGHTY_ATTRIBUTES
-        [HideIf(nameof(exportCubemap))]
-#endif
         [Tooltip("Name of this box in the exported metadata and the prefix of its PNG files ('{name}_{Face}_L{level}_{col}x{row}.png'). If empty, the GameObject name is used.")]
         [SerializeField]
         private string filenameOverride = "";
