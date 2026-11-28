@@ -31,7 +31,8 @@ AreaCaptureWindow (UI, EditorPrefs persistence)
             RuntimeAreaCapture.CaptureTile(zone, TileJob)
               └─ Internal orthographic Camera → RenderTexture → Texture2D
             TileCoverage.IsEmpty(texture)? skip (SkipEmptyTiles, default on) : File.WriteAllBytes(path, texture.EncodeToPNG())
-       └─ metadata.RemoveImages(skipped) → CaptureMetadataJson.Serialize(metadata) → File.WriteAllText
+       └─ metadata.RemoveImages(skipped) → File.WriteAllText of CaptureMetadataJson.Serialize(metadata), or, when only
+          some of the scene's zones are exported, of CaptureMetadataJson.TryMerge(existing file, ...)
        └─ delete PNGs (+ .meta) an earlier export left under the skipped names
 ```
 

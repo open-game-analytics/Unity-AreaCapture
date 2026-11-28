@@ -135,6 +135,63 @@ Eq(CaptureMetadataJson.Num(18.48, 4), "18.48", "keep decimals");
 Eq(CaptureMetadataJson.Num(0.965926, 6), "0.965926", "quaternion precision");
 Eq(CaptureMetadataJson.Quote("a\"b\\c\n"), "\"a\\\"b\\\\c\\n\"", "escapes");
 
+// ── merging a partial export into an existing metadata file ─────────────
+{
+    BoxMetadata Box(string id, float ppu)
+    {
+        var box = new BoxMetadata { Id = id, Position = new MetaVec3(1, 2, 3), Size = new MetaVec3(4, 5, 6) };
+        var lod = new LodMetadata { Level = 0, PixelsPerUnit = ppu, TilePixels = 200 };
+        lod.Images.Add(new ImageMetadata { Filename = id + "_Front_L0_0x0.png", PixelWidth = 4, PixelHeight = 5 });
+        box.GetOrAddFace(CaptureFace.Front).Lods.Add(lod);
+        return box;
+    }
+    CaptureMetadata Doc(string scenario, params BoxMetadata[] boxes)
+    {
+        var doc = new CaptureMetadata { Scenario = scenario };
+        doc.Boxes.AddRange(boxes);
+        return doc;
+    }
+    string Merge(string existing, CaptureMetadata exported, params string[] removed) =>
+        CaptureMetadataJson.TryMerge(existing, exported, removed, out string merged) ? merged : null;
+    string Json(params BoxMetadata[] boxes) => CaptureMetadataJson.Serialize(Doc("s", boxes));
+
+    string existing = Json(Box("A", 1), Box("B", 1));
+    Eq(Merge(existing, Doc(null, Box("B", 2))), Json(Box("A", 1), Box("B", 2)), "an exported box replaces its namesake, the others and the scenario stay");
+    Eq(Merge(existing, Doc(null, Box("C", 1))), Json(Box("A", 1), Box("B", 1), Box("C", 1)), "a new box is appended");
+    Eq(Merge(existing, Doc(null), "A"), Json(Box("B", 1)), "a box that came out empty is removed");
+    Eq(Merge(existing, Doc(null), "A", "B"), Json(), "removing every box leaves an empty list");
+    Eq(Merge(Json(), Doc(null, Box("A", 1))), Json(Box("A", 1)), "merging into an empty list");
+    Eq(Merge(existing, Doc("t", Box("A", 1))), CaptureMetadataJson.Serialize(Doc("t", Box("A", 1), Box("B", 1))), "an exported scenario wins");
+    string awkward = "q\"}] \\ {[,";
+    Eq(Merge(Json(Box(awkward, 1), Box("B", 1)), Doc(null, Box(awkward, 2))), Json(Box(awkward, 2), Box("B", 1)), "ids with quotes, braces and backslashes");
+
+    string foreign = "{\"schema_version\": 2, \"note\": \"hand written\", \"boxes\": [ {\"id\": \"A\", \"extra\": [1.5e3, true, null]} ]}";
+    var kept = Merge(foreign, Doc(null, Box("B", 1)));
+    Check(kept != null && kept.Contains("\"note\": \"hand written\"") && kept.Contains("\"extra\": [1.5e3, true, null]"), "fields the writer does not know survive");
+    using (var parsed = JsonDocument.Parse(kept ?? "{}"))
+        Eq(parsed.RootElement.GetProperty("boxes").GetArrayLength(), 2, "merged foreign file is valid JSON with both boxes");
+
+    if (File.Exists(repo))
+    {
+        using var before = JsonDocument.Parse(File.ReadAllText(repo));
+        using var after = JsonDocument.Parse(Merge(File.ReadAllText(repo), Doc(null)) ?? "{}");
+        Eq(JsonSerializer.Serialize(after.RootElement), JsonSerializer.Serialize(before.RootElement), "merging nothing into the demo dataset changes nothing");
+    }
+
+    foreach (var (bad, what) in new[]
+    {
+        ("not json", "plain text"),
+        ("", "an empty file"),
+        ("{\"Zone01\": {\"filename\": \"a.png\"}}", "a v1 file"),
+        ("{\"schema_version\": 3, \"boxes\": []}", "another schema version"),
+        ("{\"schema_version\": 2, \"boxes\": {}}", "boxes that are not a list"),
+        ("{\"schema_version\": 2, \"boxes\": [{\"id\": \"A\"}", "a truncated file"),
+        ("{\"schema_version\": 2, \"boxes\": []} trailing", "text after the document"),
+        ("{\"schema_version\": 2, \"boxes\": [oops]}", "a bare word"),
+    })
+        Check(Merge(bad, Doc(null, Box("A", 1))) == null, "refuses to merge into " + what);
+}
+
 // ── planner guards ──────────────────────────────────────────────────────
 try { CapturePlanner.PlanFace(CaptureFace.Front, 1, 1, 1, 0, 0, 4096); Check(false, "ppu 0 must throw"); } catch (ArgumentOutOfRangeException) { Check(true, ""); }
 Check(CapturePlanner.LevelPixelsPerUnit(20, 10, 100, 0, 1).Count is > 1 and <= CapturePlanner.MaxLodLevels, "1 px tiles: the ladder still terminates within MaxLodLevels");
