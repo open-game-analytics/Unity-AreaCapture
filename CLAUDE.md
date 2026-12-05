@@ -8,7 +8,7 @@ This is a Unity Package Manager (UPM) package (`com.komatrich.area-capture`) for
 
 ## Development
 
-This is a Unity package with no CLI build system. Development happens inside a Unity project that has this package installed (via git URL or local path). There are no test suites or lint scripts.
+This is a Unity package with no CLI build system. Development happens inside a Unity project that has this package installed (via git URL or local path). There is no lint. The test suite is `Tests~/CapturePlanCheck`, a plain .NET console app (see *Testing without Unity*), which `.github/workflows/ci.yml` also runs on pull requests and pushes to `main`; there its cross-check against the dashboard's demo fixture is skipped, because oga-dashboard is private and cannot be checked out.
 
 To install locally during development: add the package via **Package Manager > Add package from disk** and point to `package.json`, or use the git URL.
 
@@ -47,6 +47,7 @@ The exporter runs asynchronously via `EditorApplication.update` (state machine o
 - **`TileCoverage`** (`Runtime/TileCoverage.cs`) — Pure C#. `IsEmpty(rgba)` is true when every alpha byte is 0. The exporter skips such tiles (`ExportSettings.SkipEmptyTiles`, window toggle, on by default) and `CaptureMetadata.RemoveImages` leaves them out of the metadata, dropping levels/faces/boxes that end up with no tile. Needs a transparent background; the dashboard accepts levels with missing tiles.
 - **`CaptureMetadata` & co.** (`Runtime/CaptureMetadata.cs`) — Pure C# schema v2 model (`BoxMetadata` → `FaceMetadata` → `LodMetadata` → `ImageMetadata`) and `CaptureMetadataJson`, a hand-written culture-invariant JSON writer (4 dp for position/size, 6 dp for the quaternion).
 - **`AreaCaptureWindow`** (`Editor/AreaCaptureWindow.cs`) — `EditorWindow` opened via `Window > Area Capture`. All settings persisted in `EditorPrefs`.
+- **`CaptureZoneEditor`** (`Editor/CaptureZoneEditor.cs`) — the `CaptureZone` inspector: shows how many images an export with the saved settings makes (`CountImages`), has a **Quick Export (Last Settings)** button for that one zone, and hides Capture Axis while Export Cubemap is on.
 
 The metadata contract is documented in the dashboard repo: `Dashboard/docs/Capture Metadata v2.md`. The Godot addon implements the same rules in GDScript.
 
