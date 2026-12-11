@@ -41,7 +41,12 @@ Check(Math.Abs(t.OffsetU - -7.5f) < 1e-5 && Math.Abs(t.OffsetV - 2.5f) < 1e-5, $
 
 // ── cross-check against the JS demo dataset ─────────────────────────────
 // Run from this folder: dotnet run   (override with the first argument)
-var repo = args.Length > 0 ? args[0] : "../../../Dashboard/oga-dashboard/tests/fixtures/capture-lod-demo/capture_metadata.json";
+// Defaults: the monorepo layout, then the thesis archive (capture-tools/Unity-AreaCapture/Tests~/CapturePlanCheck).
+var repo = args.Length > 0 ? args[0] : new[]
+{
+    "../../../Dashboard/oga-dashboard/tests/fixtures/capture-lod-demo/capture_metadata.json",
+    "../../../../oga-dashboard/tests/fixtures/capture-lod-demo/capture_metadata.json",
+}.FirstOrDefault(File.Exists) ?? "../../../Dashboard/oga-dashboard/tests/fixtures/capture-lod-demo/capture_metadata.json";
 if (!File.Exists(repo))
 {
     Console.WriteLine($"SKIP: cross-check against the JS demo dataset ('{repo}' not found)");

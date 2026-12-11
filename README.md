@@ -11,6 +11,8 @@ You can add this package to your Unity project using the Unity Package Manager v
 3. Select **"Add package from git URL..."**.
 4. Enter the URL of this repository.
 
+From a local copy (a clone, or the folder in the thesis archive) use **"Add package from disk..."** instead and pick this folder's `package.json`.
+
 ## Features
 
 - **CaptureZone Component**: Mark areas for capture by adding this component to GameObjects with a BoxCollider.
@@ -50,7 +52,7 @@ Go to **Window > Area Capture** in the Unity Editor menu.
 
 ### Example Output
 
-Metadata **schema v2** (see the dashboard's `docs/Capture Metadata v2.md`): box → face → LoD level → tiles.
+Metadata **schema v2** (see `Capture Metadata v2.md` in the dashboard repo's `docs/`, shipped as `CAPTURE-FORMAT.md` in the thesis archive): box → face → LoD level → tiles.
 
 ```json
 {
